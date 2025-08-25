@@ -1,0 +1,426 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biweekly Paycheck Estimator — v2</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#111827; --muted:#9ca3af; --text:#e5e7eb;
+    --accent:#60a5fa; --ok:#34d399;
+  }
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1000px;margin:32px auto;padding:16px}
+  h1{font-size:26px;margin:0 0 6px 0}
+  .sub{color:var(--muted);margin:0 0 18px 0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:920px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid #1f2937;border-radius:12px;padding:16px}
+  .card h2{font-size:18px;margin:0 0 12px 0}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input, select {width:100%;box-sizing:border-box;background:#0b1220;color:var(--text);
+    border:1px solid #1f2937;border-radius:8px;padding:10px 12px;font-size:14px;outline:none}
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button{ -webkit-appearance: none; margin: 0; }
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .muted{color:var(--muted);font-size:12px}
+  .switch{display:flex;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+  .switch button{background:#0b1220;border:1px solid #1f2937;color:var(--text);
+    padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
+  .switch button.active{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent)}
+  .totals{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+  @media (max-width:600px){.totals{grid-template-columns:1fr}}
+  .total{background:linear-gradient(180deg,#0b1430,#0b1220);border:1px solid #1f2937;border-radius:12px;padding:14px}
+  .total .label{color:var(--muted);font-size:12px;margin-bottom:6px}
+  .total .value{font-weight:700;font-size:22px}
+  .line{display:flex;justify-content:space-between;margin:6px 0;color:#d1d5db}
+  .line .k{color:var(--muted)}
+  .btns{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+  .btn{background:#0b1220;border:1px solid #1f2937;border-radius:8px;color:var(--text);padding:10px 12px;font-size:14px;cursor:pointer}
+  .btn.primary{border-color:var(--accent)}
+  .ok{color:var(--ok)}
+  .modebox{display:none}
+  .modebox.active{display:block}
+  hr.sep{border:0;border-top:1px solid #1f2937;margin:10px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Biweekly Paycheck Estimator — v2</h1>
+  <p class="sub">Now with an <b>IRS-style (beta)</b> federal withholding option and a simple <b>RI bracket</b> option. You can still use the original simple‑% method.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1) Gross pay</h2>
+      <div class="switch">
+        <button id="modeHourly" class="active" onclick="setGrossMode('hourly')">Hourly × hours</button>
+        <button id="modeGross" onclick="setGrossMode('gross')">Enter gross per period</button>
+      </div>
+      <div id="hourlyBox" class="modebox active">
+        <div class="row">
+          <div>
+            <label>Hourly rate ($)</label>
+            <input type="number" id="hourly" step="0.01" value="36.51">
+          </div>
+          <div>
+            <label>Hours this pay period</label>
+            <input type="number" id="hours" step="0.01" value="80">
+          </div>
+        </div>
+      </div>
+      <div id="grossBox" class="modebox">
+        <label>Gross wages this period ($)</label>
+        <input type="number" id="gross" step="0.01" value="2920.80">
+      </div>
+      <div class="note muted">Tip: biweekly is usually 80 hrs for full‑time; adjust as needed.</div>
+    </div>
+
+    <div class="card">
+      <h2>2) Pre‑tax deductions (optional)</h2>
+      <div class="row3">
+        <div>
+          <label>401(k) % (pre‑tax)</label>
+          <input type="number" id="k401" step="0.1" value="0">
+        </div>
+        <div>
+          <label>Pre‑tax insurance ($)</label>
+          <input type="number" id="pretaxIns" step="0.01" value="0">
+        </div>
+        <div>
+          <label>Other pre‑tax ($)</label>
+          <input type="number" id="pretaxOther" step="0.01" value="0">
+        </div>
+      </div>
+      <div class="note muted">These reduce taxable wages for income tax. (FICA rules can differ by benefit; this tool uses a simple approach.)</div>
+    </div>
+
+    <div class="card">
+      <h2>3) Tax method</h2>
+      <div class="switch">
+        <button id="simpleBtn" class="active" onclick="setTaxMode('simple')">Simple % (original)</button>
+        <button id="irsBtn" onclick="setTaxMode('irs')">IRS‑style (beta)</button>
+      </div>
+
+      <div id="simpleBox" class="modebox active">
+        <div class="row3">
+          <div>
+            <label>Federal income tax %</label>
+            <input type="number" id="fedPct" step="0.1" value="10">
+          </div>
+          <div>
+            <label>State income tax % (RI)</label>
+            <input type="number" id="statePct" step="0.1" value="4">
+          </div>
+          <div>
+            <label>Local tax %</label>
+            <input type="number" id="localPct" step="0.1" value="0">
+          </div>
+        </div>
+      </div>
+
+      <div id="irsBox" class="modebox">
+        <label>Filing status</label>
+        <select id="filing">
+          <option value="single">Single</option>
+          <option value="married">Married filing jointly</option>
+          <option value="hoh">Head of household</option>
+        </select>
+        <div class="row">
+          <div>
+            <label>Dependents credit ($, W‑4 Step 3 total)</label>
+            <input type="number" id="depCredit" step="1" value="0">
+          </div>
+          <div>
+            <label>Other credits ($, optional)</label>
+            <input type="number" id="otherCredit" step="1" value="0">
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Additional withholding per paycheck ($)</label>
+            <input type="number" id="addlWithhold" step="0.01" value="0">
+          </div>
+          <div>
+            <label>State method</label>
+            <select id="stateMethod">
+              <option value="flat">Flat % (set below)</option>
+              <option value="ri">RI brackets (beta)</option>
+            </select>
+          </div>
+        </div>
+        <div class="note muted">This IRS-style method approximates Pub. 15‑T: annualizes wages, applies 2024 brackets & standard deduction, subtracts credits, then divides by 26.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>4) FICA & State</h2>
+      <div class="row3">
+        <div>
+          <label>Social Security %</label>
+          <input type="number" id="ssPct" step="0.01" value="6.2">
+        </div>
+        <div>
+          <label>Medicare %</label>
+          <input type="number" id="mediPct" step="0.01" value="1.45">
+        </div>
+        <div>
+          <label>YTD wages (for SS cap)</label>
+          <input type="number" id="ytd" step="0.01" value="0">
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div>
+          <label>SS wage base (annual)</label>
+          <input type="number" id="ssBase" step="100" value="168600">
+        </div>
+        <div>
+          <label>Additional Medicare % (&gt; $200k/yr)</label>
+          <input type="number" id="addlMediPct" step="0.01" value="0">
+        </div>
+      </div>
+      <hr class="sep">
+      <div class="row3">
+        <div>
+          <label>Flat state % (if using flat)</label>
+          <input type="number" id="statePct" step="0.1" value="4">
+        </div>
+        <div>
+          <label>Local income tax %</label>
+          <input type="number" id="localPct" step="0.1" value="0">
+        </div>
+        <div>
+          <label>Pay periods / year</label>
+          <input type="number" id="periods" step="1" value="26">
+        </div>
+      </div>
+      <div class="note muted">RI brackets (beta): 3.75% up to $73,450; 4.75% to $166,950; 5.99% above (applied to annual taxable then divided by pay periods).</div>
+    </div>
+
+    <div class="card">
+      <h2>5) Results</h2>
+      <div class="totals">
+        <div class="total">
+          <div class="label">Estimated Net Pay</div>
+          <div id="net" class="value">$0.00</div>
+          <div class="muted">per biweekly period</div>
+        </div>
+        <div class="total">
+          <div class="label">Gross → Taxes → Net</div>
+          <div id="flow" class="muted">$0 → $0 → $0</div>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <div class="line"><span class="k">Gross wages</span><span id="grossOut">$0.00</span></div>
+        <div class="line"><span class="k">Pre‑tax deductions</span><span id="pretaxOut">−$0.00</span></div>
+        <div class="line"><span class="k">Taxable wages</span><span id="taxableOut">$0.00</span></div>
+        <hr style="border:0;border-top:1px solid #1f2937;margin:8px 0">
+        <div class="line"><span class="k">Federal income tax</span><span id="fedOut">−$0.00</span></div>
+        <div class="line"><span class="k">State income tax</span><span id="stateOut">−$0.00</span></div>
+        <div class="line"><span class="k">Local income tax</span><span id="localOut">−$0.00</span></div>
+        <div class="line"><span class="k">Social Security</span><span id="ssOut">−$0.00</span></div>
+        <div class="line"><span class="k">Medicare</span><span id="mediOut">−$0.00</span></div>
+        <hr style="border:0;border-top:1px solid #1f2937;margin:8px 0">
+        <div class="line"><span class="k">Total tax & FICA</span><span id="totalTaxOut">−$0.00</span></div>
+        <div class="line"><span class="k ok">Net pay</span><span id="netOut" class="ok">$0.00</span></div>
+      </div>
+      <div class="btns">
+        <button class="btn primary" onclick="calc()">Recalculate</button>
+        <button class="btn" onclick="save()">Save defaults</button>
+        <button class="btn" onclick="resetDefaults()">Reset</button>
+      </div>
+      <div class="note muted">IRS/RI modes here are approximate and for planning only. For exact withholding, defer to your paystub.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let grossMode='hourly';
+let taxMode='simple';
+
+function setGrossMode(m){
+  grossMode=m;
+  document.getElementById('modeHourly').classList.toggle('active', m==='hourly');
+  document.getElementById('modeGross').classList.toggle('active', m==='gross');
+  document.getElementById('hourlyBox').classList.toggle('active', m==='hourly');
+  document.getElementById('grossBox').classList.toggle('active', m==='gross');
+  calc();
+}
+function setTaxMode(m){
+  taxMode=m;
+  document.getElementById('simpleBtn').classList.toggle('active', m==='simple');
+  document.getElementById('irsBtn').classList.toggle('active', m==='irs');
+  document.getElementById('simpleBox').classList.toggle('active', m==='simple');
+  document.getElementById('irsBox').classList.toggle('active', m==='irs');
+  calc();
+}
+
+function val(id){ return parseFloat(document.getElementById(id).value||0) }
+function get(id){ return document.getElementById(id) }
+function money(x){ return (x<0?'-':'') + '$' + Math.abs(x).toFixed(2) }
+
+// 2024 federal brackets
+const FED_BRACKETS = {
+  single: [
+    [0,      0.10],
+    [11600,  0.12],
+    [47150,  0.22],
+    [100525, 0.24],
+    [191950, 0.32],
+    [243725, 0.35],
+    [609350, 0.37]
+  ],
+  married: [
+    [0,      0.10],
+    [23200,  0.12],
+    [94300,  0.22],
+    [201050, 0.24],
+    [383900, 0.32],
+    [487450, 0.35],
+    [731200, 0.37]
+  ],
+  hoh: [
+    [0,      0.10],
+    [16550,  0.12],
+    [63100,  0.22],
+    [100500, 0.24],
+    [191950, 0.32],
+    [243700, 0.35],
+    [609350, 0.37]
+  ]
+};
+const STD_DED = { single:14600, married:29200, hoh:21900 };
+
+function taxFromBrackets(annual, status){
+  const b = FED_BRACKETS[status];
+  let tax = 0;
+  for (let i=0;i<b.length;i++){
+    const lower = b[i][0];
+    const rate = b[i][1];
+    const upper = (i<b.length-1)? b[i+1][0] : Infinity;
+    if (annual>lower){
+      const amt = Math.min(annual, upper) - lower;
+      tax += amt * rate;
+    } else break;
+  }
+  return Math.max(0, tax);
+}
+
+// Simple RI bracket (approx, 2024 thresholds)
+function riTaxAnnual(annual){
+  const b1 = 73450, b2 = 166950;
+  let tax = 0;
+  if (annual <= 0) return 0;
+  const at = Math.max(0, annual);
+  tax += Math.min(at, b1) * 0.0375;
+  if (at > b1) tax += (Math.min(at, b2) - b1) * 0.0475;
+  if (at > b2) tax += (at - b2) * 0.0599;
+  return tax;
+}
+
+function calc(){
+  const periods = val('periods') || 26;
+  // Gross
+  let gross = grossMode==='hourly' ? (val('hourly') * val('hours')) : val('gross');
+  if (!isFinite(gross)) gross=0;
+
+  // Pre-tax
+  const k401 = gross * (val('k401')/100);
+  const pretax = k401 + val('pretaxIns') + val('pretaxOther');
+  const taxable = Math.max(0, gross - pretax);
+
+  // FICA base taxable assumption
+  const ssBase = val('ssBase'), ytd = val('ytd');
+  const remainingSS = Math.max(0, ssBase - ytd);
+  const ssWagesThis = Math.min(taxable, remainingSS);
+  const ss = ssWagesThis * (val('ssPct')/100);
+  const medi = taxable * (val('mediPct')/100) + (taxable * (val('addlMediPct')/100));
+
+  let fed=0, state=0, local=0;
+
+  if (taxMode==='simple'){
+    fed = taxable * (val('fedPct')/100);
+    state = taxable * (val('statePct')/100);
+    local = taxable * (val('localPct')/100);
+  } else {
+    // IRS-style (beta)
+    const status = get('filing').value;
+    const annualTaxable = taxable * periods;
+    const adjAnnual = Math.max(0, annualTaxable - STD_DED[status]); // simplified standard deduction
+    let annualFed = taxFromBrackets(adjAnnual, status);
+
+    // credits reduce tax dollar-for-dollar
+    const credits = val('depCredit') + val('otherCredit');
+    annualFed = Math.max(0, annualFed - credits);
+    fed = (annualFed / periods) + val('addlWithhold');
+
+    // State
+    const method = get('stateMethod').value;
+    if (method==='flat'){
+      state = taxable * (val('statePct')/100);
+    } else {
+      const annualState = riTaxAnnual(adjAnnual); // approximate using same adjAnnual
+      state = annualState / periods;
+    }
+    local = taxable * (val('localPct')/100);
+  }
+
+  const totalTax = fed + state + local + ss + medi;
+  const net = gross - pretax - totalTax;
+
+  // UI
+  get('grossOut').textContent = money(gross);
+  get('pretaxOut').textContent = '−' + money(pretax).slice(1);
+  get('taxableOut').textContent = money(taxable);
+  get('fedOut').textContent = '−' + money(fed).slice(1);
+  get('stateOut').textContent = '−' + money(state).slice(1);
+  get('localOut').textContent = '−' + money(local).slice(1);
+  get('ssOut').textContent = '−' + money(ss).slice(1);
+  get('mediOut').textContent = '−' + money(medi).slice(1);
+  get('totalTaxOut').textContent = '−' + money(totalTax).slice(1);
+  get('netOut').textContent = money(net);
+  get('net').textContent = money(net);
+  get('flow').textContent = money(gross) + ' → ' + money(totalTax) + ' → ' + money(net);
+}
+
+function save(){
+  const ids = ['hourly','hours','gross','k401','pretaxIns','pretaxOther','fedPct','statePct','localPct','ssPct','mediPct','ytd','ssBase','addlMediPct','periods','filing','depCredit','otherCredit','addlWithhold','stateMethod'];
+  const data = {grossMode, taxMode};
+  ids.forEach(id=>{
+    const el = document.getElementById(id);
+    if (!el) return;
+    data[id] = (el.tagName==='SELECT') ? el.value : el.value;
+  });
+  localStorage.setItem('paycalc_v2', JSON.stringify(data));
+  alert('Saved! These values will load next time in this browser.');
+}
+function load(){
+  const raw = localStorage.getItem('paycalc_v2');
+  if (raw){
+    try{
+      const data = JSON.parse(raw);
+      setGrossMode(data.grossMode||'hourly');
+      setTaxMode(data.taxMode||'simple');
+      Object.entries(data).forEach(([k,v])=>{
+        const el = document.getElementById(k);
+        if (el){
+          if (el.tagName==='SELECT'){ el.value = v; }
+          else el.value = v;
+        }
+      });
+    }catch(e){ setGrossMode('hourly'); setTaxMode('simple'); }
+  } else {
+    setGrossMode('hourly');
+    setTaxMode('simple');
+  }
+  calc();
+}
+function resetDefaults(){
+  localStorage.removeItem('paycalc_v2');
+  location.reload();
+}
+window.addEventListener('DOMContentLoaded', load);
+</script>
+</body>
+</html>
